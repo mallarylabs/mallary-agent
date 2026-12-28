@@ -40,6 +40,7 @@ Mallary supports both simple post creation and advanced payload-based publishing
 
 - One `posts create` request can target multiple platforms at once.
 - Use repeatable `--platform` flags in flag mode.
+- Use `--facebook-ai-generated` for Facebook feed photos or a Reel. Mallary publishes feed photos only after Facebook accepts the AI label.
 - Use `--post-type` in flag mode when every selected platform should use the same supported type, such as `story` for Facebook and Instagram.
 - Use the `platforms` array in file mode.
 - Platform-specific behavior can be customized in file mode with `platform_options`, including different post types for different destinations.
@@ -53,6 +54,7 @@ Mallary supports both simple post creation and advanced payload-based publishing
 - Optional per-post AI auto reply flag
 - Job inspection
 - Post analytics and account audience fetching
+- YouTube traffic sources and long-form views from related video links in Shorts with `mallary analytics youtube-traffic` (CLI 0.2.22+)
 - Webhook management
 - Settings read/update
 - Connected platform listing
@@ -169,6 +171,7 @@ type CreatePostPayload = {
   auto_reply_enabled?: boolean;
   platform_options?: {
     facebook?: {
+      is_ai_generated?: boolean; // Feed photos or Reels only
       post_type?: "feed" | "story" | "reel";
       link?: string;
       pageId?: string;

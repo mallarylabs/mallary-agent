@@ -9,7 +9,7 @@ With the CLI you can:
 - create and schedule posts to your social media accounts
 - inspect jobs and grouped posts
 - list comments and reply to comments on published posts
-- fetch post analytics and connected-account audience counts
+- fetch post analytics, views from YouTube Shorts links, and connected-account audience counts
 - manage webhooks
 - manage your brand settings
 - list connected platforms
@@ -308,10 +308,16 @@ Payload shape:
 }
 ```
 
+Use `--facebook-ai-generated` to label Facebook feed photos or a Reel. Mallary publishes the photos only after Facebook accepts the AI label. If Facebook rejects the label or does not confirm it, the photos stay unpublished. The flag applies only to Facebook when you select several platforms.
+
+```bash
+mallary posts create --platform facebook --post-type feed --media ./sunset.jpg --message "An illustrated sunset" --facebook-ai-generated
+```
+
 To add an AI label in file mode, send a JSON boolean (`true` or `false`) in the matching platform options:
 
 - Instagram, including Reels: `platform_options.instagram.is_ai_generated`
-- Facebook Reels: `platform_options.facebook.is_ai_generated`, with `platform_options.facebook.post_type` set to `reel`
+- For Facebook feed photos or Reels, set `platform_options.facebook.is_ai_generated` to `true`. Use `post_type: "feed"` for 1 to 10 photos or `post_type: "reel"` for a Reel.
 - X: `platform_options.x.made_with_ai`; `platform_options.twitter.made_with_ai` also works
 
 Set a field to `true` to disclose AI-made content. Leave it out to send no AI label choice. The fields stay with drafts and scheduled posts. They do not change posts that are already live. X first replies do not inherit the label.
@@ -322,7 +328,7 @@ Facebook:
 - `post_type`: `feed`, `story`, or `reel`
 - `link`: optional link URL for link-style feed posts without media
 - `pageId`: optional advanced override if you need to target a specific connected Facebook Page
-- `is_ai_generated`: optional boolean for the AI label on Reels only; requires `post_type: "reel"`
+- `is_ai_generated` is an optional boolean for feed photos and Reels. Omit it for Stories, feed videos, and posts without photos.
 - Reels use one 9:16 MP4 or MOV video that is 3 to 90 seconds long and at least 540 by 960 pixels.
 
 ```json
@@ -761,6 +767,22 @@ mallary analytics posts --start-date 2026-09-01 --end-date 2026-09-29 --cursor <
 ```
 
 Use `--status`, `--media-type`, and `--search` to narrow the list. `--json` includes the full post and per-platform metrics, plus `total` and `next_cursor`.
+
+#### YouTube traffic
+
+Requires CLI 0.2.22 or later and a paid Mallary plan. Run `mallary analytics youtube-traffic` to see how many views your longer videos earned from related video links in Shorts this month, in Pacific time.
+
+```bash
+mallary analytics youtube-traffic
+mallary analytics youtube-traffic --profile-id AbC123xYz90 --json
+mallary analytics youtube-traffic --profile-id AbC123xYz90 --start-date 2026-11-01 --end-date 2026-11-30 --video-id abcdefgh-_1 --json
+```
+
+Replace the sample profile ID with one from `mallary profiles list`. Omit it for the default profile. For one video, use the destination YouTube video ID. Dates include both endpoints. Recent days can be incomplete.
+
+In JSON, read `data.shorts_to_long_form_views`. A `null` count displays as **Not reported**. A reported zero stays `0`. The total excludes Shorts feed views. YouTube does not identify the individual Short that sent a viewer.
+
+If prompted, reconnect the same channel in **Accounts** and grant YouTube Analytics access.
 
 ### Audience
 

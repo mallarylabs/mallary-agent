@@ -264,6 +264,48 @@ describe("mallary cli", () => {
     expect(JSON.parse(stdout.toString()).error.code).toBe("post_edit_conflict");
   });
 
+  it("explains the Facebook AI flag without requiring login", async () => {
+    const stdout = new MemoryWriter();
+    expect(await runCli(["posts", "create", "--help"], { stdout, stderr: new MemoryWriter(), env: {} })).toBe(0);
+    expect(stdout.toString()).toContain("--facebook-ai-generated");
+  });
+
+  it.each(["flags", "file"])("sends the Facebook photo disclosure only to Facebook using %s", async mode => {
+    const url = "https://files.mallary.ai/uploads/15/ai.png";
+    const platform_options = { facebook: { post_type: "feed", is_ai_generated: true } };
+    const input = { message: "Illustration", platforms: ["facebook", "instagram"], media: [{ url }], platform_options };
+    const args = mode === "file" ? ["--file", await makeTempFile("photo.json", JSON.stringify(input))]
+      : ["--message", input.message, "--platform", "facebook", "--platform", "instagram", "--media", url, "--facebook-ai-generated"];
+    let posted;
+    const code = await runCli(["posts", "create", ...args], {
+      stdout: new MemoryWriter(), stderr: new MemoryWriter(), env: { MALLARY_API_KEY: "test" },
+      fetch: async (_, init) => {
+        posted = JSON.parse(String(init?.body));
+        return Response.json({ status: "queued", batch_id: "photo-batch", jobs: [] });
+      },
+    });
+    expect(code).toBe(0);
+    expect(posted).toMatchObject({ platform_options, media: [{ url }] });
+    expect(Object.keys((posted as any).platform_options)).toEqual(["facebook"]);
+  });
+
+  it.each([
+    ["--platform", "instagram", "--media", "a.png"],
+    ["--platform", "facebook", "--post-type", "story", "--media", "a.jpg"],
+    ["--platform", "facebook", "--media", "a.mov"],
+    ["--platform", "facebook"],
+    ["--file", "payload.json"],
+  ])("rejects invalid Facebook AI label flags before uploading (%#)", async (...args) => {
+    let sent = false;
+    const code = await runCli(["posts", "create", "--facebook-ai-generated", ...args,
+      ...(args.includes("--file") ? [] : ["--message", "Photo"])], {
+      stdout: new MemoryWriter(), stderr: new MemoryWriter(), env: { MALLARY_API_KEY: "test" },
+      fetch: async () => { sent = true; throw new Error("Unexpected request"); },
+    });
+    expect(code).toBe(1);
+    expect(sent).toBe(false);
+  });
+
   it("applies one requested post type to every compatible platform", async () => {
     let postedBody = "";
     await withServer(
@@ -1428,6 +1470,49 @@ describe("mallary cli", () => {
     expect(seen.platformsListProfile).toBe(profileId);
     expect(seen.profilesList).toBe(true);
     expect(seen.disconnect).toEqual({ platform: "facebook", profile_id: profileId });
+  });
+
+  it("requests the current month by default and preserves an unreported Shorts count", async () => {
+    const requests: string[] = [];
+    await withServer(async (req, res) => {
+      requests.push(String(req.url));
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ status: "ok", data: {
+        start_date: "2026-12-01", end_date: "2026-12-15", shorts_to_long_form_views: null,
+        sources: [{ source: "SHORTS", content_type: "SHORTS", views: 99 }],
+      } }));
+    }, async (baseUrl) => {
+      for (const json of [false, true]) {
+        const stdout = new MemoryWriter();
+        const code = await runCli(["analytics", "youtube-traffic", ...(json ? ["--json"] : [])],
+          { stdout, stderr: new MemoryWriter(), env: { MALLARY_API_KEY: "test" }, fetch: createMallaryFetch(baseUrl) });
+        expect(code).toBe(0);
+        if (json) expect(JSON.parse(stdout.toString()).data.shorts_to_long_form_views).toBeNull();
+        else expect(stdout.toString()).toContain("Long-form views from Shorts links: Not reported");
+      }
+    });
+    expect(requests).toEqual(Array(2).fill("/api/v1/analytics/youtube-traffic"));
+  });
+
+  it("reads YouTube traffic for a profile and destination and preserves zero", async () => {
+    let request = "";
+    await withServer(async (req, res) => {
+      request = String(req.url);
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ status: "ok", data: {
+        start_date: "2025-11-01", end_date: "2025-11-30", shorts_to_long_form_views: 0,
+        sources: [{ source: "WATCH_WITH", content_type: "VIDEO_ON_DEMAND", views: 7 }],
+      } }));
+    }, async (baseUrl) => {
+      const stdout = new MemoryWriter();
+      const code = await runCli(["analytics", "youtube-traffic", "--profile-id", "ProfileABC",
+        "--start-date", "2025-11-01", "--end-date", "2025-11-30", "--video-id", "abcdefgh-_1"],
+        { stdout, stderr: new MemoryWriter(), env: { MALLARY_API_KEY: "test" }, fetch: createMallaryFetch(baseUrl) });
+      expect(code).toBe(0);
+      expect(stdout.toString()).toContain("Long-form views from Shorts links: 0");
+      expect(stdout.toString()).toContain("WATCH_WITH | VIDEO_ON_DEMAND | 7 views");
+    });
+    expect(request).toBe("/api/v1/analytics/youtube-traffic?profile_id=ProfileABC&start_date=2025-11-01&end_date=2025-11-30&video_id=abcdefgh-_1");
   });
 
   it("pages all analytics posts with filters and a continuation cursor", async () => {

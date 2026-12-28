@@ -66,6 +66,7 @@ mallary platforms list
 mallary posts list
 mallary jobs get <job-id>
 mallary analytics list
+mallary analytics youtube-traffic --json
 mallary audience list
 mallary settings get
 mallary webhooks list

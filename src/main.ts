@@ -636,13 +636,13 @@ function getHelpText(commandPath?: string[]): string {
     case "drafts":
       return "Usage: mallary drafts <create|list|get|edit|delete|submit> [options]\n\nSaved drafts are available to all users.";
     case "drafts create":
-      return "Usage: mallary drafts create [--message <text>] [--platform <name> ...] [--profile-id <id>] [--media <file> ...] [--file <json>] [--json]";
+      return "Usage: mallary drafts create [--message <text>] [--platform <name> ...] [--profile-id <id>] [--media <file> ...] [--facebook-ai-generated] [--file <json>] [--json]";
     case "drafts list":
       return "Usage: mallary drafts list [--profile-id <id>] [--page <n>] [--per-page <n>] [--json]";
     case "drafts get":
       return "Usage: mallary drafts get <id> [--profile-id <id>] [--json]";
     case "drafts edit":
-      return "Usage: mallary drafts edit <id> --expected-revision <n> [--message <text>] [--platform <name> ...] [--profile-id <id>] [--media <file> ...] [--file <json>] [--json]";
+      return "Usage: mallary drafts edit <id> --expected-revision <n> [--message <text>] [--platform <name> ...] [--profile-id <id>] [--media <file> ...] [--facebook-ai-generated] [--file <json>] [--json]";
     case "drafts delete":
       return "Usage: mallary drafts delete <id> --expected-revision <n> [--profile-id <id>] [--json]";
     case "drafts submit":
@@ -658,7 +658,8 @@ function getHelpText(commandPath?: string[]): string {
         "  mallary posts create --file payload.json [--idempotency-key <key>]",
         "",
         "Notes:",
-        "  - --file is mutually exclusive with payload-building flags such as --message, --platform, --post-type, --profile-id, --media, --thumbnail, --comment, --scheduled-at, --scheduled-timezone, --auto-reply-enabled, and --webhook-url.",
+        "  - --file is mutually exclusive with payload-building flags such as --message, --platform, --post-type, --facebook-ai-generated, --profile-id, --media, --thumbnail, --comment, --scheduled-at, --scheduled-timezone, --auto-reply-enabled, and --webhook-url.",
+        "  - --facebook-ai-generated labels Facebook feed photos or a Reel. Feed photos publish only after Facebook accepts the label.",
         "  - --post-type applies the same type to every selected platform. Use file mode when platforms need different types.",
         "  - Supported explicit types: Facebook feed/story/reel; Instagram feed/story/reel/carousel; Threads text/image/video/carousel; YouTube regular/shorts; TikTok video/photo; Pinterest image/video; Reddit text/link/image.",
         "  - Use --scheduled-at with an absolute timestamp like 2026-04-06T18:30:00Z, or pair a local time like 2026-04-06T14:30 with --scheduled-timezone America/New_York.",
@@ -697,6 +698,12 @@ function getHelpText(commandPath?: string[]): string {
       return "Usage: mallary jobs attach-tiktok-url <id> --url <tiktok_video_url> [--json]";
     case "analytics list":
       return "Usage: mallary analytics list [--profile-id <id>] [--post-id <id>] [--json]";
+    case "analytics youtube-traffic":
+      return [
+        "Usage: mallary analytics youtube-traffic [--profile-id <id>] [--start-date <YYYY-MM-DD>] [--end-date <YYYY-MM-DD>] [--video-id <destination>] [--json]",
+        "Show long-form views from related video links in Shorts. Defaults to this month in Pacific time.",
+        "Use the destination YouTube video ID. A missing count is shown as Not reported (null in JSON).",
+      ].join("\n");
     case "analytics posts":
       return "Usage: mallary analytics posts [--profile-id <id>] [--start-date <YYYY-MM-DD>] [--end-date <YYYY-MM-DD>] [--platform <name>] [--status <status>] [--media-type <type>] [--search <text>] [--sort <sort>] [--limit <n>] [--cursor <cursor>] [--json]";
     case "audience list":
@@ -733,7 +740,7 @@ function getHelpText(commandPath?: string[]): string {
         "  comments list|reply",
         "  jobs get <id>",
         "  jobs attach-tiktok-url <id> --url <tiktok_video_url>",
-        "  analytics list|posts",
+        "  analytics list|posts|youtube-traffic",
         "  audience list",
         "  profiles list",
         "  webhooks list|create|delete",
@@ -1009,6 +1016,7 @@ async function buildPostPayload(
       message: { type: "string" },
       platform: { type: "string", multiple: true },
       "post-type": { type: "string" },
+      "facebook-ai-generated": { type: "boolean" },
       "profile-id": { type: "string" },
       media: { type: "string", multiple: true },
       thumbnail: { type: "string" },
@@ -1049,6 +1057,7 @@ async function buildPostPayload(
       "message",
       "platform",
       "post-type",
+      "facebook-ai-generated",
       "profile-id",
       "media",
       "thumbnail",
@@ -1129,6 +1138,14 @@ async function buildPostPayload(
   }
 
   const mediaEntries = Array.isArray(parsed.values.media) ? parsed.values.media : [];
+  if (parsed.values["facebook-ai-generated"]) {
+    if (!platforms.some(platform => canonicalPlatformName(platform) === "facebook") ||
+        requestedPostType === "story" || !mediaEntries.length ||
+        (requestedPostType !== "reel" && mediaEntries.some(path => /\.(mp4|mov|webm|m4v|mkv|avi|mpeg)(?:[?#]|$)/i.test(path)))) {
+      throw createError(1, "invalid_args", "--facebook-ai-generated requires --platform facebook and feed photos or a Reel.");
+    }
+    platformOptions.facebook = { post_type: requestedPostType || "feed", is_ai_generated: true };
+  }
   const thumbnail =
     typeof parsed.values.thumbnail === "string" ? parsed.values.thumbnail.trim() : "";
   if (thumbnail && mediaEntries.length !== 1) {
@@ -1151,7 +1168,7 @@ async function buildPostPayload(
     if (!Array.isArray(parsed.values.platform)) delete payload.platforms;
     if (parsed.values["expected-revision"]) payload.expected_revision = Number(parsed.values["expected-revision"]);
   }
-  if (requestedPostType) {
+  if (Object.keys(platformOptions).length) {
     payload.platform_options = platformOptions;
   }
   if (typeof parsed.values["profile-id"] === "string" && parsed.values["profile-id"].trim()) {
@@ -1191,7 +1208,7 @@ async function runDrafts(deps: CliDeps, baseUrl: string, action: string | undefi
   const actions = ["create", "list", "get", "edit", "delete", "submit"];
   if (!action || !actions.includes(action)) throw new CliError(1, { http_status: 0, code: "invalid_command", message: "Use drafts create, list, get, edit, delete, or submit." });
   const help = `Usage: mallary drafts ${action}${["get", "edit", "delete", "submit"].includes(action) ? " <id>" : ""} [options]
-Create/edit: --message, --platform, --profile-id, --media, --comment, --post-type, or --file.
+Create/edit: --message, --platform, --profile-id, --media, --comment, --post-type, --facebook-ai-generated, or --file.
 Edit/delete/submit: --expected-revision <n>. Submit publishes now unless --scheduled-at <time> is supplied (optional --scheduled-timezone).
 List: --profile-id, --page, --per-page. --json is available for all draft commands.
 Saved drafts are available to all users.`;
@@ -1233,6 +1250,10 @@ Saved drafts are available to all users.`;
 }
 
 async function runPostsCreate(deps: CliDeps, baseUrl: string, args: string[]): Promise<CommandResult> {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    const help = getHelpText(["posts", "create"]);
+    return result({ help }, stdout => writeLine(stdout, help));
+  }
   const apiKey = await ensureAuthToken(deps, "mallary.publish");
   const { payload, uploads, idempotencyKey } = await buildPostPayload(deps, baseUrl, apiKey, args);
   const response = await apiRequest(deps, {
@@ -1852,6 +1873,47 @@ async function runAnalyticsList(deps: CliDeps, baseUrl: string, args: string[]):
   });
 }
 
+async function runYouTubeTraffic(deps: CliDeps, baseUrl: string, args: string[]): Promise<CommandResult> {
+  const { values } = parseArgs({
+    args,
+    allowPositionals: false,
+    strict: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      "profile-id": { type: "string" },
+      "start-date": { type: "string" },
+      "end-date": { type: "string" },
+      "video-id": { type: "string" },
+    },
+  });
+  if (values.help) {
+    const help = getHelpText(["analytics", "youtube-traffic"]);
+    return result({ help }, (stdout) => writeLine(stdout, help));
+  }
+  const params = new URLSearchParams();
+  for (const [flag, value] of Object.entries(values)) {
+    if (typeof value === "string") params.set(flag.replace("-", "_"), value.trim());
+  }
+  const response = await apiRequest(deps, {
+    method: "GET",
+    baseUrl,
+    requestPath: `/api/v1/analytics/youtube-traffic${params.size ? `?${params}` : ""}`,
+    apiKey: await ensureAuthToken(deps, "mallary.read"),
+  });
+  return result(response, (stdout) => {
+    const data = isObject(response) && isObject(response.data) ? response.data : {};
+    printHeading(stdout, `YouTube traffic | ${data.start_date} to ${data.end_date} (Pacific time)`);
+    writeLine(stdout, `Long-form views from Shorts links: ${data.shorts_to_long_form_views ?? "Not reported"}`);
+    for (const row of Array.isArray(data.sources) ? data.sources : []) {
+      writeLine(stdout, `- ${row.source} | ${row.content_type} | ${row.views} views`);
+    }
+    for (const row of Array.isArray(data.top_watch_with_referrers) ? data.top_watch_with_referrers : []) {
+      writeLine(stdout, `- Watch With referrer ${row.referring_video_id} | ${row.content_type} | ${row.views} views`);
+    }
+    if (data.note) writeLine(stdout, String(data.note));
+  });
+}
+
 async function runAnalyticsPosts(deps: CliDeps, baseUrl: string, args: string[]): Promise<CommandResult> {
   const parsed = parseArgs({
     args,
@@ -2327,11 +2389,12 @@ async function dispatchCommand(deps: CliDeps, globals: GlobalOptions): Promise<C
       });
     case "analytics":
       if (subcommand === "list") return runAnalyticsList(deps, baseUrl, rest);
+      if (subcommand === "youtube-traffic") return runYouTubeTraffic(deps, baseUrl, rest);
       if (subcommand === "posts") return runAnalyticsPosts(deps, baseUrl, rest);
       throw new CliError(1, {
         http_status: 0,
         code: "invalid_command",
-        message: "Unknown analytics subcommand. Use list or posts.",
+        message: "Unknown analytics subcommand. Use list, posts or youtube-traffic.",
         });
     case "audience":
       if (subcommand === "list") return runAudienceList(deps, baseUrl, rest);

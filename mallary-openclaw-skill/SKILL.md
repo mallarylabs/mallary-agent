@@ -1,7 +1,7 @@
 ---
 name: mallary
 description: Use this skill only when the user explicitly asks to inspect, set up, or act through Mallary, the Mallary CLI, the Mallary API, Mallary MCP, or an existing Mallary workflow. This guide includes read-only discovery and one-step OAuth setup with full Mallary access. A clear request to publish, schedule, upload media for a post, or send a reply authorizes that action without a redundant confirmation; clarify only material details that are missing. Executable write syntax is intentionally omitted.
-version: 1.0.19
+version: 1.0.20
 homepage: https://mallary.ai/
 metadata:
   openclaw:
@@ -70,6 +70,9 @@ mallary analytics list
 mallary analytics list --post-id <post_id>
 mallary analytics list --profile-id <profile_public_id>
 
+# Views from Shorts links to long-form videos (CLI 0.2.22+)
+mallary analytics youtube-traffic --profile-id <profile_public_id> --json
+
 # Account follower and subscriber counts
 mallary audience list
 mallary audience list --profile-id <profile_public_id>
@@ -84,6 +87,8 @@ mallary --help
 ```
 
 Omit `--profile-id` to use the default Dashboard profile. For a non-default profile, first use `mallary profiles list`, identify the public profile ID requested by the user, and pass only that ID to subsequent read-only commands.
+
+For YouTube Shorts referrals, read `data.shorts_to_long_form_views` and the returned dates. Omit dates for this month in Pacific time. Use `--video-id` for the destination video. Report `null` as unavailable. Do not count Shorts feed views, sum the sources into the headline, or attribute a view to an individual Short.
 
 ## Minimum Discovery Order
 

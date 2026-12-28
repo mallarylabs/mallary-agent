@@ -286,7 +286,7 @@ describe("CLI agent documentation safety", () => {
   for (const relativePath of skillDocs) {
     it(`${relativePath} exposes only read-only executable syntax`, () => {
       const source = readCliDoc(relativePath);
-      expect(source).toContain("version: 1.0.19");
+      expect(source).toContain("version: 1.0.20");
       expect(source).toContain("one-step OAuth setup with full Mallary access");
       expect(source).toContain("mallary auth login");
       expect(source).toContain("Do not ask the user to choose OAuth scopes or add scope flags.");
@@ -304,6 +304,8 @@ describe("CLI agent documentation safety", () => {
       expect(source).toContain("mallary comments list");
       expect(source).toContain("mallary jobs get");
       expect(source).toContain("mallary analytics list");
+      expect(source).toContain("mallary analytics youtube-traffic --profile-id <profile_public_id> --json");
+      expect(source).toContain("data.shorts_to_long_form_views");
       expect(source).toContain("mallary settings get");
       expect(source).toContain("mallary webhooks list");
 
@@ -316,7 +318,7 @@ describe("CLI agent documentation safety", () => {
       expect(executeIndex).toBeGreaterThan(clarifyIndex);
       expect(verifyIndex).toBeGreaterThan(executeIndex);
 
-      expect(source).not.toContain("version: 1.0.2");
+      expect(source).not.toMatch(/^version: 1\.0\.2\s*$/m);
       expect(source).not.toContain("## Install Mallary if it is not installed");
       expect(source).not.toContain("npm install -g @mallary/cli");
       expect(source).not.toContain("Bash(mallary\\*)");

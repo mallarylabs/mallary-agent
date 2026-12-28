@@ -47,6 +47,7 @@ Command inventory
 - mallary jobs get <id>
 - mallary analytics list
 - mallary analytics posts
+- mallary analytics youtube-traffic [--profile-id <id>] [--video-id <destination>] [--start-date YYYY-MM-DD --end-date YYYY-MM-DD] [--json] (CLI 0.2.22+). Defaults to this month in Pacific time. Read data.shorts_to_long_form_views. Null means unreported. Exclude Shorts feed views.
 - mallary audience list
 - mallary webhooks list
 - mallary webhooks create
@@ -101,7 +102,7 @@ Platform-specific payloads
 - Use `platform_options` in file mode for other platform-specific fields or different types by destination.
 - Use `platform_options.<platform>.message` for platform-specific messages/captions.
 - Supported examples:
-  - facebook: `message`, `post_type` (`feed`, `story`, or `reel`), `link`, `pageId`
+  - facebook: `message`, `post_type` (`feed`, `story`, or `reel`), `link`, `pageId`, `is_ai_generated` (feed photos or Reels only). Use --facebook-ai-generated in flag mode. Feed photos publish only after Facebook accepts the label.
   - instagram: `message`, `post_type`, `shareToFeed`, `trialParams.graduationStrategy` for Trial Reels, and Facebook Login-only `isPaidPartnership` plus `brandedContentSponsors`
   - linkedin: `message`, `author_urn`
   - youtube: `message`, `post_type`, `title`, `visibility`, `categoryId`, `madeForKids`, `playlist_id`
